@@ -17,7 +17,12 @@ import type { ProjectMember } from "../services/project-member.service";
 import { getProjectById } from "../services/project.service";
 import type { Project } from "../services/project.service";
 
-import { getTaskComments, createComment, updateComment, deleteComment } from "../services/comment.service";
+import {
+  getTaskComments,
+  createComment,
+  updateComment,
+  deleteComment,
+} from "../services/comment.service";
 import type { Comment as TaskComment } from "../services/comment.service";
 
 import { useAuth } from "../context/AuthContext";
@@ -29,6 +34,7 @@ type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 const TaskDetails = () => {
   const { projectId, taskId } = useParams();
   const navigate = useNavigate();
+  const {user} = useAuth();
 
   const projectName = "ProjectHub";
 
@@ -71,6 +77,12 @@ const TaskDetails = () => {
   const [commentContent, setCommentContent] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState("");
+
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentContent, setEditingCommentContent] = useState("");
+  const [isDeletingComment, setIsDeletingComment] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     const fetchTask = async () => {
@@ -143,14 +155,12 @@ const TaskDetails = () => {
       description: taskData.description ?? "",
       status: taskData.status,
       priority: taskData.priority,
-      dueDate: taskData.due_date
-        ? taskData.due_date.slice(0, 10)
-        : "",
+      dueDate: taskData.due_date ? taskData.due_date.slice(0, 10) : "",
     });
 
     setEditError("");
     setIsEditModalOpen(true);
-  }
+  };
 
   const openAssigneeModal = () => {
     if (!taskData) return;
@@ -158,18 +168,16 @@ const TaskDetails = () => {
     setSelectedAssigneeId(taskData.assignee_id ?? "");
     setAssigneeError("");
     setIsAssigneeModalOpen(true);
-  }
+  };
 
   const openDueDateModal = () => {
     if (!taskData) return;
 
-    setSelectedDueDate(
-      taskData.due_date ? taskData.due_date.slice(0, 10) : ""
-    );
+    setSelectedDueDate(taskData.due_date ? taskData.due_date.slice(0, 10) : "");
 
     setDueDateError("");
     setIsDueDateModalOpen(true);
-  }
+  };
 
   const handleAssignTask = async (e: React.FormEvent<HTMLElement>) => {
     e.preventDefault();
@@ -213,7 +221,6 @@ const TaskDetails = () => {
 
       setTaskData(refreshedTask);
       setIsDueDateModalOpen(false);
-
     } catch (error) {
       console.error("Failed to update due date:", error);
       setDueDateError("Failed to update due date. Please try again.");
@@ -238,7 +245,7 @@ const TaskDetails = () => {
     } finally {
       setIsDeleting(false);
     }
-  }
+  };
 
   const handleUpdateTask = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -256,7 +263,7 @@ const TaskDetails = () => {
         priority: editForm.priority,
         dueDate: editForm.dueDate || null,
       });
-      
+
       setTaskData(updatedTask);
       setIsEditModalOpen(false);
     } catch (err) {
@@ -286,16 +293,69 @@ const TaskDetails = () => {
     }
   };
 
-  if(loading) {
-    return <div className="p-8 text-center">Loading task....</div>
+  const handleEditComment = async () => {
+    if (!taskId || !editingCommentId || !editingCommentContent.trim()) {
+      return;
+    }
+
+    try {
+      setCommentError("");
+
+      await updateComment(
+        taskId,
+        editingCommentId,
+        editingCommentContent.trim(),
+      );
+
+      const updatedComments = await getTaskComments(taskId);
+      setComments(updatedComments);
+
+      setEditingCommentId(null);
+      setEditingCommentContent("");
+    } catch {
+      setCommentError("Failed to updated comment. Please try again.");
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (!taskId) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this comment?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setIsDeletingComment(commentId);
+      setCommentError("");
+
+      await deleteComment(taskId, commentId);
+
+      const updatedComments = await getTaskComments(taskId);
+      setComments(updatedComments);
+    } catch {
+      setCommentError("Failed to delete comment. Please try again.");
+    } finally {
+      setIsDeletingComment(null);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCommentId(null);
+    setEditingCommentContent("");
+  };
+
+  if (loading) {
+    return <div className="p-8 text-center">Loading task....</div>;
   }
 
-  if(error || !taskData) {
+  if (error || !taskData) {
     return (
       <div className="p-8 text-center text-red-600">
         {error || "Task not found"}
       </div>
-    )
+    );
   }
 
   const getInitials = (name: string | null) => {
@@ -322,10 +382,10 @@ const TaskDetails = () => {
     creatorInitials: getInitials(taskData.creator_name),
     dueDate: taskData.due_date
       ? new Date(taskData.due_date).toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
       : "No due date",
     createdAt: new Date(taskData.created_at).toLocaleDateString("en-IN", {
       day: "numeric",
@@ -333,7 +393,7 @@ const TaskDetails = () => {
       year: "numeric",
     }),
     subtasks: "0 / 0",
-  }
+  };
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper text-neutral">
@@ -413,10 +473,10 @@ const TaskDetails = () => {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    <Button 
-                    variant="outline" 
-                    className="px-3 py-2"
-                    onClick={openEditModal}
+                    <Button
+                      variant="outline"
+                      className="px-3 py-2"
+                      onClick={openEditModal}
                     >
                       <EditIcon />
                       Edit
@@ -513,7 +573,22 @@ const TaskDetails = () => {
 
                   <div className="space-y-5">
                     {comments.map((comment) => (
-                      <CommentItem key={comment.id} comment={comment} />
+                      <CommentItem
+                        key={comment.id}
+                        comment={comment}
+                        currentUserId={user?.id}
+                        onEdit={() => {
+                          setEditingCommentId(comment.id);
+                          setEditingCommentContent(comment.content);
+                        }}
+                        onDelete={() => handleDeleteComment(comment.id)}
+                        isDeleting={isDeletingComment === comment.id}
+                        isEditing={editingCommentId === comment.id}
+                        editingContent={editingCommentContent}
+                        onEditingContentChange={setEditingCommentContent}
+                        onSaveEdit={handleEditComment}
+                        onCancelEdit={handleCancelEdit}
+                      />
                     ))}
                   </div>
 
@@ -541,11 +616,13 @@ const TaskDetails = () => {
                         )}
 
                         <div className="mt-2 flex justify-end">
-                          <Button 
-                            variant="primary" 
+                          <Button
+                            variant="primary"
                             className="px-4 py-2"
                             onClick={handleAddComment}
-                            disabled={!commentContent.trim() || isSubmittingComment}
+                            disabled={
+                              !commentContent.trim() || isSubmittingComment
+                            }
                           >
                             {isSubmittingComment ? "Posting..." : "Comment"}
                             <ArrowRightIcon />
@@ -720,7 +797,7 @@ const TaskDetails = () => {
               variant="primary"
               onClick={() => {
                 const form = document.getElementById(
-                  "edit-task-form"
+                  "edit-task-form",
                 ) as HTMLFormElement;
 
                 form?.requestSubmit();
@@ -746,7 +823,7 @@ const TaskDetails = () => {
           <Input
             label="Task Title"
             value={editForm.title}
-            onChange={(e) => 
+            onChange={(e) =>
               setEditForm({ ...editForm, title: e.target.value })
             }
             required
@@ -759,7 +836,7 @@ const TaskDetails = () => {
 
             <textarea
               value={editForm.description}
-              onChange={(e) => 
+              onChange={(e) =>
                 setEditForm({ ...editForm, description: e.target.value })
               }
               rows={4}
@@ -774,9 +851,9 @@ const TaskDetails = () => {
 
             <select
               value={editForm.status}
-              onChange={(e) => 
-                setEditForm({ 
-                  ...editForm, 
+              onChange={(e) =>
+                setEditForm({
+                  ...editForm,
                   status: e.target.value as TaskStatus,
                 })
               }
@@ -796,9 +873,9 @@ const TaskDetails = () => {
 
             <select
               value={editForm.priority}
-              onChange={(e) => 
-                setEditForm({ 
-                  ...editForm, 
+              onChange={(e) =>
+                setEditForm({
+                  ...editForm,
                   priority: e.target.value as Priority,
                 })
               }
@@ -931,13 +1008,11 @@ const TaskDetails = () => {
       >
         <div className="space-y-5">
           <p className="text-sm text-muted">
-            Are you sure you want to delete this task?
-            This action cannot be undone.
+            Are you sure you want to delete this task? This action cannot be
+            undone.
           </p>
 
-          {deleteError && (
-            <p className="text-sm text-red-600">{deleteError}</p>
-          )}
+          {deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
 
           <div className="flex justify-end gap-3">
             <Button
@@ -990,7 +1065,29 @@ const Person = ({ initials, name }: { initials: string; name: string }) => {
   );
 };
 
-const CommentItem = ({ comment }: { comment: TaskComment }) => {
+const CommentItem = ({
+  comment,
+  currentUserId,
+  onEdit,
+  onDelete,
+  isDeleting,
+  isEditing,
+  editingContent,
+  onEditingContentChange,
+  onSaveEdit,
+  onCancelEdit,
+}: {
+  comment: TaskComment;
+  currentUserId?: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  isDeleting: boolean;
+  isEditing: boolean;
+  editingContent: string;
+  onEditingContentChange: (value: string) => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
+}) => {
   const initials = comment.user_name
     .split(" ")
     .map((name) => name[0])
@@ -999,6 +1096,8 @@ const CommentItem = ({ comment }: { comment: TaskComment }) => {
     .toUpperCase();
 
   const time = new Date(comment.created_at).toLocaleString();
+
+  const isOwnComment = currentUserId === comment.user_id;
 
   return (
     <article className="flex gap-3">
@@ -1013,7 +1112,56 @@ const CommentItem = ({ comment }: { comment: TaskComment }) => {
           <span className="text-xs text-muted">• {time}</span>
         </div>
 
-        <p className="mt-2 text-sm leading-6 text-muted">{comment.content}</p>
+        {isEditing ? (
+          <div className="mt-3 space-y-2">
+            <textarea
+              rows={3}
+              value={editingContent}
+              onChange={(e) => onEditingContentChange(e.target.value)}
+              className="w-full rounded-lg border border-line bg-panel p-3 text-sm outline-none focus:border-primary"
+            />
+
+            <div className="flex gap-2">
+              <button
+                onClick={onSaveEdit}
+                disabled={!editingContent.trim()}
+                className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-secondary disabled:opacity-50"
+              >
+                Save
+              </button>
+
+              <button
+                onClick={onCancelEdit}
+                className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-muted">
+            {comment.content}
+          </p>
+        )}
+
+        {isOwnComment && !isEditing && (
+          <div className="mt-2 flex gap-3">
+            <button
+              onClick={onEdit}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Edit
+            </button>
+
+            <button
+              onClick={onDelete}
+              disabled={isDeleting}
+              className="text-xs font-medium text-red-600 hover:underline disabled:opacity-50"
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

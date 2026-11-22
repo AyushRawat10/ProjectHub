@@ -1,10 +1,77 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import AppHeader from "../components/layouts/AppHeader";
 import Sidebar from "../components/layouts/Sidebar";
 import StatCard from "../components/ui/StatCard";
 import Button from "../components/ui/Button";
 
+import { getDashboardData, type DashboardData } from "../services/dashboard.service";
+
+import { useAuth } from "../context/AuthContext";
+
+
 const Dashboard = () => {
+  const { user } = useAuth();
+
+  const [dashboardData, setDashboardData] = useState<DashboardData>({
+    projects: [],
+    tasks: [],
+  });
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+
+        const data = await getDashboardData();
+        setDashboardData(data)
+      } catch (err) {
+        console.error("Failed to load dashboard:", err);
+        setError("Unable to load dashboard data.");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadDashboard();
+  }, []);
+
+  const totalProjects = dashboardData.projects.length;
+  const totalTasks = dashboardData.tasks.length;
+  const myTasks = dashboardData.tasks.filter(
+    (task) => task.assignee_id === user?.id
+  );
+
+  const myInProgressTasks = myTasks.filter(
+    (task) => task.status === "IN_PROGRESS"
+  ).length;
+
+  const myDueSoonTasks = myTasks.filter((task) => {
+    if (!task.due_date || task.status === "DONE") return false;
+
+    const dueDate = new Date(task.due_date);
+    const today = new Date();
+    const nextWeek = new Date();
+
+    today.setHours(0, 0, 0, 0);
+    nextWeek.setDate(today.getDate() + 7);
+    nextWeek.setHours(23, 59, 59, 999);
+
+    return dueDate >= today && dueDate <= nextWeek;
+  }).length;
+
+  const completedTasks = dashboardData.tasks.filter(
+    (task) => task.status === "DONE"
+  ).length;
+
+  const pendingTasks = dashboardData.tasks.filter(
+    (task) => task.status !== "DONE"
+  ).length;
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper text-neutral">
       {/* ==================== TOP BAR ==================== */}
@@ -42,7 +109,7 @@ const Dashboard = () => {
                   </p>
 
                   <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                    Good morning, Ayush
+                    Good morning, {user?.name || "User"}
                   </h1>
 
                   <p className="mt-2 max-w-2xl text-sm leading-6 text-muted sm:text-base">
@@ -71,15 +138,15 @@ const Dashboard = () => {
             <section className="mb-9 grid gap-4 md:grid-cols-3">
               <StatCard
                 label="Active Projects"
-                value="3"
+                value={totalProjects}
                 description="Projects you're currently working on"
                 icon={<FolderIcon />}
               />
 
               <StatCard
                 label="My Tasks"
-                value="8"
-                description="3 in progress · 2 due soon"
+                value={myTasks.length}
+                description={`${myInProgressTasks} in progress · ${myDueSoonTasks} due soon`}
                 icon={<CheckSquareIcon />}
               />
 

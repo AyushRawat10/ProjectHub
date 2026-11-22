@@ -44,8 +44,8 @@ export const createComment = async (
 
 export const updateComment = async (
     taskId: string,
-    content: string,
-    commentId: string
+    commentId: string,
+    content: string
 ): Promise<Comment> => {
     const response = await api.patch<CommentResponse>(
         `tasks/${taskId}/comments/${commentId}`,
