@@ -20,6 +20,10 @@ const Dashboard = () => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  
+  const [activeTaskFilter, setActiveTaskFilter] = useState<"ALL" | "IN_PROGRESS" | "URGENT">("ALL");
+
+  const [taskSearch, setTaskSearch] = useState("");
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -63,6 +67,21 @@ const Dashboard = () => {
 
     return dueDate >= today && dueDate <= nextWeek;
   }).length;
+
+  const filteredTasks = dashboardData.tasks.filter((task) => {
+    const matchesFilter = 
+      activeTaskFilter === "ALL"
+        ? true
+        : activeTaskFilter === "IN_PROGRESS"
+          ? task.status === "IN_PROGRESS"
+          : task.priority === "URGENT";
+      
+      const matchesSearch = task.title
+        .toLowerCase()
+        .includes(taskSearch.toLowerCase());
+
+      return matchesFilter && matchesSearch;
+  })
 
   const completedTasks = dashboardData.tasks.filter(
     (task) => task.status === "DONE"
@@ -253,18 +272,31 @@ const Dashboard = () => {
                   <div className="flex gap-1 overflow-x-auto">
                     <TaskFilter
                       label="All"
-                      count="8"
-                      active
+                      count={String(dashboardData.tasks.length)}
+                      active={activeTaskFilter === "ALL"}
+                      onClick={() => setActiveTaskFilter("ALL")}
                     />
 
                     <TaskFilter
                       label="In Progress"
-                      count="3"
+                      count={String(
+                        dashboardData.tasks.filter(
+                          (task) => task.status === "IN_PROGRESS"
+                        ).length
+                      )}
+                      active={activeTaskFilter === "IN_PROGRESS"}
+                      onClick={() => setActiveTaskFilter("IN_PROGRESS")}
                     />
 
                     <TaskFilter
                       label="Urgent"
-                      count="2"
+                      count={String(
+                        dashboardData.tasks.filter(
+                          (task) => task.priority === "URGENT"
+                        ).length
+                      )}
+                      active={activeTaskFilter === "URGENT"}
+                      onClick={() => setActiveTaskFilter("URGENT")}
                     />
                   </div>
 
@@ -321,7 +353,7 @@ const Dashboard = () => {
                           </td>
                         </tr>
                       ) : (
-                        dashboardData.tasks.slice(0, 5).map((task) => {
+                        filteredTasks.slice(0, 5).map((task) => {
                           const project = dashboardData.projects.find(
                             (project) => project.id === task.project_id
                           );
@@ -516,14 +548,17 @@ const TaskFilter = ({
   label,
   count,
   active = false,
+  onClick,
 }: {
   label: string;
   count: string;
   active?: boolean;
+  onClick: () => void;
 }) => {
   return (
     <button
       type="button"
+      onClick={onClick}
       className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium ${
         active
           ? "bg-secondary text-tertiary"
