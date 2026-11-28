@@ -46,8 +46,13 @@ export const getMyAllProjectController = async (req: Request, res: Response) => 
                 p.name, 
                 p.description, 
                 p.created_at, 
-                p.updated_at
+                p.updated_at,
+                u.name AS owner_name,
+                u.email AS owner_email,
+                u.avatar_url AS owner_avatar_url
             FROM projects p
+            JOIN users u
+                ON u.id = p.owner_id
             LEFT JOIN project_members pm
                 ON p.id = pm.project_id
             WHERE 

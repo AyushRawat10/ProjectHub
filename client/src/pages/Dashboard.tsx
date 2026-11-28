@@ -180,35 +180,49 @@ const Dashboard = () => {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                <ProjectCard
-                  title="ProjectHub"
-                  description="Project management workspace for development teams."
-                  members="4 members"
-                  tasks="14 tasks"
-                  progress={72}
-                  updated="2 hours ago"
-                  color="bg-primary"
-                />
+                {dashboardData.projects.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    No projects found. Create your first project to get started.
+                  </p>
+                ) : (
+                  dashboardData.projects.slice(0, 3).map((project, index) => {
+                    const projectTasks = dashboardData.tasks.filter(
+                      (task) => task.project_id === project.id
+                    );
 
-                <ProjectCard
-                  title="DevPulse"
-                  description="Developer-focused news and information platform."
-                  members="3 members"
-                  tasks="22 tasks"
-                  progress={45}
-                  updated="Yesterday"
-                  color="bg-secondary"
-                />
+                    const completedProjectTasks = projectTasks.filter(
+                      (task) => task.status === "DONE"
+                    ).length;
 
-                <ProjectCard
-                  title="Portfolio"
-                  description="Personal portfolio and project showcase."
-                  members="2 members"
-                  tasks="8 tasks"
-                  progress={90}
-                  updated="3 days ago"
-                  color="bg-muted"
-                />
+                    const progress = 
+                      projectTasks.length > 0
+                        ? Math.round(
+                          (completedProjectTasks / projectTasks.length) * 100
+                        )
+                      : 0;
+                    
+                    const projectColors = [
+                      "bg-primary",
+                      "bg-secondary",
+                      "bg-muted",
+                    ];
+
+                    return (
+                      <ProjectCard
+                        key={project.id}
+                        title={project.name}
+                        description={
+                          project.description || "No description provided."
+                        }
+                        members={`${project.owner_name} (owner)`}
+                        tasks={`${projectTasks.length} tasks`}
+                        progress={progress}
+                        updated={new Date(project.updated_at).toLocaleDateString()}
+                        color={projectColors[index % projectColors.length]}
+                      />
+                    );
+                  })
+                )}
               </div>
             </section>
 
