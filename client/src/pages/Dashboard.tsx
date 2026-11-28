@@ -180,7 +180,15 @@ const Dashboard = () => {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {dashboardData.projects.length === 0 ? (
+                {isLoading ? (
+                  <p className="text-sm text-muted">
+                    Loading your projects...
+                  </p>
+                ) : error ? (
+                  <p className="text-sm text-red-600">
+                    Failed to load projects.
+                  </p>
+                ) : dashboardData.projects.length === 0 ? (
                   <p className="text-sm text-muted">
                     No projects found. Create your first project to get started.
                   </p>
@@ -210,6 +218,7 @@ const Dashboard = () => {
                     return (
                       <ProjectCard
                         key={project.id}
+                        id={project.id}
                         title={project.name}
                         description={
                           project.description || "No description provided."
@@ -293,53 +302,56 @@ const Dashboard = () => {
                     </thead>
 
                     <tbody>
-                      <TaskRow
-                        id="TASK-108"
-                        title="Implement task filtering"
-                        status="In Progress"
-                        priority="HIGH"
-                        project="ProjectHub"
-                        due="Today"
-                        urgent
-                      />
+                      {isLoading ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-6 text-center text-sm text-muted">
+                            Loading tasks...
+                          </td>
+                        </tr>
+                      ) : error ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-6 text-center text-sm text-red-600">
+                            Failed to load tasks.
+                          </td>
+                        </tr>
+                      ) : dashboardData.tasks.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-6 text-center text-sm text-muted">
+                            No tasks found.
+                          </td>
+                        </tr>
+                      ) : (
+                        dashboardData.tasks.slice(0, 5).map((task) => {
+                          const project = dashboardData.projects.find(
+                            (project) => project.id === task.project_id
+                          );
 
-                      <TaskRow
-                        id="TASK-114"
-                        title="Build project member list"
-                        status="In Progress"
-                        priority="MEDIUM"
-                        project="ProjectHub"
-                        due="Tomorrow"
-                      />
+                          const statusLabels: Record<string, string> = {
+                            TODO: "To Do",
+                            IN_PROGRESS: "In Progress", 
+                            IN_REVIEW: "In Review",
+                            DONE: "Done",
+                          };
 
-                      <TaskRow
-                        id="DEV-88"
-                        title="Design developer news cards"
-                        status="In Review"
-                        priority="MEDIUM"
-                        project="DevPulse"
-                        due="Oct 22"
-                      />
+                          const dueDate = task.due_date
+                            ? new Date(task.due_date).toLocaleDateString()
+                            : "No due date";
 
-                      <TaskRow
-                        id="PG-45"
-                        title="Update portfolio projects"
-                        status="TODO"
-                        priority="URGENT"
-                        project="Portfolio"
-                        due="Oct 24"
-                        urgent
-                      />
-
-                      <TaskRow
-                        id="TASK-120"
-                        title="Update API documentation"
-                        status="DONE"
-                        priority="LOW"
-                        project="ProjectHub"
-                        due="Oct 16"
-                        completed
-                      />
+                          return (
+                            <TaskRow
+                              key={task.id}
+                              id={task.id.slice(0, 8)}
+                              title={task.title}
+                              status={statusLabels[task.status] || task.status}
+                              priority={task.priority}
+                              project={project?.name || "Unknown project"}
+                              due={dueDate}
+                              urgent={task.priority === "URGENT"}
+                              completed={task.status === "DONE"}
+                            />
+                          )
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -429,6 +441,7 @@ const MobileNavItem = ({
    ============================================================ */
 
 type ProjectCardProps = {
+  id: string;
   title: string;
   description: string;
   members: string;
@@ -439,6 +452,7 @@ type ProjectCardProps = {
 };
 
 const ProjectCard = ({
+  id,
   title,
   description,
   members,
@@ -449,7 +463,7 @@ const ProjectCard = ({
 }: ProjectCardProps) => {
   return (
     <Link
-      to="#"
+      to={`/projects/${id}`}
       className="group rounded-xl border border-line bg-panel p-5 transition-shadow hover:shadow-[0_8px_25px_rgba(2,61,61,0.08)]"
     >
       <div className="mb-5 flex items-start justify-between gap-4">
