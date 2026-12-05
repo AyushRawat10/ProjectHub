@@ -81,7 +81,30 @@ const Dashboard = () => {
         .includes(taskSearch.toLowerCase());
 
       return matchesFilter && matchesSearch;
+  });
+
+  const upcomingTasks = dashboardData.tasks.filter((task) => {
+    if (!task.due_date || task.status === "DONE") {
+      return false;
+    }
+
+    const dueDate = new Date(task.due_date);
+    const today = new Date();
+    const nextWeek = new Date();
+
+    today.setHours(0, 0, 0, 0);
+
+    nextWeek.setDate(today.getDate() + 7);
+    nextWeek.setHours(23, 59, 59, 999);
+    
+    return dueDate >= today && dueDate <= nextWeek;
   })
+  .sort(
+    (a, b) => 
+      new Date(a.due_date!).getTime() -
+      new Date(b.due_date!).getTime()
+  )
+  .slice(0, 5);
 
   const completedTasks = dashboardData.tasks.filter(
     (task) => task.status === "DONE"
@@ -254,6 +277,66 @@ const Dashboard = () => {
               </div>
             </section>
 
+            <section className="mb-9">
+                <div className="mb-4">
+                  <h2 className="font-display text-xl font-semibold">
+                    Upcoming Deadlines
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Tasks due within the next 7 days.
+                  </p>
+                </div>
+
+                <div className="overflow-hidden rounded-xl border border-line bg-panel">
+                  {isLoading ? (
+                    <p className="p-4 text-sm text-muted">
+                      Loading upcoming deadlines...
+                    </p>
+                  ) : error ? (
+                    <p className="p-4 text-sm text-red-600">
+                      Failed to load upcoming deadlines.
+                    </p>
+                  ) : upcomingTasks.length === 0 ? (
+                    <p className="p-4 text-sm text-muted">
+                      No upcoming deadlines. You're all caught up!
+                    </p>
+                  ) : (
+                    upcomingTasks.map((task) => {
+                      const project = dashboardData.projects.find(
+                        (project) => project.id === task.project_id
+                      );
+
+                      return (
+                        <Link
+                          key={task.id}
+                          to={`/projects/${task.project_id}/tasks/${task.id}`}
+                          className="flex flex-col gap-2 border-b border-line p-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div>
+                            <h3 className="text-sm font-medium text-neutral">
+                              {task.title}
+                            </h3>
+                            <p className="mt-1 text-xs text-muted">
+                              {project?.name || "Unknown project"}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs font-medium text-muted">
+                              {task.priority}
+                            </span>
+
+                            <span className="text-xs font-medium text-primary">
+                              {new Date(task.due_date!).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </Link>
+                      );
+                    })
+                  )}
+                </div>
+            </section>
+
             {/* ==================== TASKS ==================== */}
             <section>
               <div className="mb-4">
@@ -302,7 +385,13 @@ const Dashboard = () => {
 
                   <div className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-line bg-paper px-3 text-sm text-muted sm:w-56">
                     <SearchIcon />
-                    <span>Filter tasks...</span>
+                    <input 
+                      type="text"
+                      placeholder="Filter tasks..."
+                      value={taskSearch}
+                      onChange={(e) => setTaskSearch(e.target.value)}
+                      className="w-full bg-transparent text-sm text-neutral outline-none placeholder:text-muted"
+                    />
                   </div>
                 </div>
 
