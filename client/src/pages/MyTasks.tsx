@@ -1,8 +1,8 @@
-import { Link } from "react-router";
+import { Link, UNSAFE_useScrollRestoration, useNavigate } from "react-router";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { getProjects } from "../services/project.service";
-import { getProjectTasks } from "../services/task.service";
+import { getProjectTasks, updateTask } from "../services/task.service";
 import type { Task as ApiTask } from "../services/task.service";
 import AppHeader from "../components/layouts/AppHeader";
 import Sidebar from "../components/layouts/Sidebar";
@@ -50,15 +50,38 @@ function PriorityBadge({ priority }: { priority: ApiTask["priority"] }) {
 
 function TaskRow({
   task,
-  projectName
+  projectName,
+  onStatusChange,
+  onPriorityChange,
+  updatingTaskId,
 }: {
   task: ApiTask;
   projectName: string;
+  onStatusChange: (
+    task: ApiTask,
+    newStatus: ApiTask["status"]
+  ) => void;
+  onPriorityChange: (
+    task: ApiTask,
+    newPriority: ApiTask["priority"]
+  ) => void
+  updatingTaskId: string | null;
 }) {
+  const navigate = useNavigate();
+
   return (
-    <Link
-      to={`/projects/${task.project_id}/tasks/${task.id}`}
-      className="group block border-b border-line px-4 py-4 last:border-b-0 hover:bg-secondary/25 sm:px-5"
+    <div
+      role="link"
+      tabIndex={0}
+      onClick={() => 
+        navigate(`/projects/${task.project_id}/tasks/${task.id}`)
+      }
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          navigate(`/projects/${task.project_id}/tasks/${task.id}`);
+        }
+      }}
+      className="group cursor-pointer block border-b border-line px-4 py-4 last:border-b-0 hover:bg-secondary/25 sm:px-5"
     >
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem] lg:items-center">
         {/* Task */}
@@ -71,7 +94,8 @@ function TaskRow({
             <span className="text-xs text-muted">{projectName}</span>
           </div>
 
-          <h3 className="truncate text-sm font-medium text-neutral group-hover:text-primary">
+          <h3
+            className="truncate text-sm font-medium text-neutral group-hover:text-primary">
             {task.title}
           </h3>
         </div>
@@ -81,7 +105,29 @@ function TaskRow({
           <p className="mb-1 text-[10px] uppercase tracking-wider text-muted lg:hidden">
             Status
           </p>
-          <StatusBadge status={task.status} />
+          <select
+            value={task.status}
+            onChange={(e) => 
+              onStatusChange(
+                task,
+                e.target.value as ApiTask["status"]
+              )
+            }
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            disabled={updatingTaskId === task.id}
+            className={`rounded-lg border border-line bg-paper px-2 py-1.5 text-xs font-medium text-neutral outline-none focus:border-primary ${
+              updatingTaskId === task.id
+                ? "cursor-not-allowed opacity-50"
+                : "cursor-pointer"
+            }`}
+          >
+            <option value="TODO">To Do</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="IN_REVIEW">In Review</option>
+            <option value="DONE">Done</option>
+          </select>
         </div>
 
         {/* Priority */}
@@ -89,7 +135,28 @@ function TaskRow({
           <p className="mb-1 text-[10px] uppercase tracking-wider text-muted lg:hidden">
             Priority
           </p>
-          <PriorityBadge priority={task.priority} />
+          <select
+            value={task.priority}
+            disabled={updatingTaskId === task.id}
+            onChange={(e) =>
+              onPriorityChange(
+                task,
+                e.target.value as ApiTask["priority"]
+              )
+            }
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            className={`rounded-lg border border-line bg-paper px-2 py-1.5 text-xs font-medium text-neutral outline-none focus:border-primary ${
+              updatingTaskId === task.id
+                ? "cursor-not-allowed opacity-50"
+                : "cursor-pointer"
+            }`}
+          >
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+            <option value="URGENT">Urgent</option>
+          </select>
         </div>
 
         {/* Due Date */}
@@ -106,7 +173,7 @@ function TaskRow({
           </span>
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -160,6 +227,8 @@ const MyTasks = () => {
   const [tasks, setTasks] = useState<ApiTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null)
   
   const [projects, setProjects] = useState<Awaited<ReturnType<typeof getProjects>>>([]);
 
@@ -199,6 +268,62 @@ const MyTasks = () => {
 
     fetchMyTasks();
   }, [user?.id]);
+
+  const handleStatusChange = async (
+    task: ApiTask,
+    newStatus: ApiTask["status"]
+  ) => {
+    if (task.status === newStatus) return;
+
+    try {
+      setUpdatingTaskId(task.id);
+
+      const updatedTask = await updateTask(
+        task.project_id,
+        task.id,
+        { status: newStatus }
+      );
+
+      setTasks((prevTasks) => 
+        prevTasks.map((item) => 
+          item.id === updatedTask.id ? updatedTask : item
+        )
+      );
+    } catch (err) {
+      console.error("Failed to update task status:", err);
+      setError("Failed to update task status. Please try again.");
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const handlePriorityChange = async (
+    task: ApiTask,
+    newPriority: ApiTask["priority"]
+  ) => {
+    if (task.priority === newPriority) return;
+
+    try {
+      setUpdatingTaskId(task.id)
+
+      const updatedTask = await updateTask(
+        task.project_id,
+        task.id,
+        { priority: newPriority }
+      );
+
+      setTasks((prevTasks) => 
+        prevTasks.map((item) => 
+          item.id === updatedTask.id ? updatedTask : item
+        )
+      );
+    } catch (error) {
+      console.error("Failed to update task priority:", error);
+      setError("Failed to update task priority. Please try again.");
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  }
 
   const completedTasks = tasks.filter((task) => task.status === "DONE").length;
 
@@ -414,6 +539,9 @@ const MyTasks = () => {
                       key={task.id}
                       task={task}
                       projectName={project?.name || "Unknown project"}
+                      onPriorityChange={handlePriorityChange}
+                      onStatusChange={handleStatusChange}
+                      updatingTaskId={updatingTaskId}
                     />
                   )
                 })
