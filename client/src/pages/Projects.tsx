@@ -4,6 +4,8 @@ import AppHeader from "../components/layouts/AppHeader";
 import Sidebar from "../components/layouts/Sidebar";
 import Badge from "../components/ui/Badge";
 import { getProjects, type Project } from "../services/project.service";
+import { getProjectMembers } from "../services/project-member.service";
+import { getProjectTasks } from "../services/task.service";
 
 const Projects = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -11,6 +13,15 @@ const Projects = () => {
   const [error, setError] = useState("");
 
   const [searchQuery, setSearchQuery] = useState("");
+  
+  const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
+
+  const [taskProgress, setTaskProgress] = useState<
+    Record<string, { total: number; completed: number }>
+  >({})
+
+  const [activeFilter, setActiveFilter] = useState<"ALL" | "RECENT" | "UPDATED">("ALL");
+
 
   useEffect(() => {
     const loadProjects = async () => {
@@ -21,6 +32,46 @@ const Projects = () => {
         const data = await getProjects();
 
         setProjects(data);
+
+        const memberResults = await Promise.all(
+          data.map(async (project) => {
+            try {
+              const members = await getProjectMembers(project.id);
+
+              return [project.id, members.length] as const;
+            } catch {
+              return [project.id, 0] as const;
+            }
+          })
+        );
+
+        setMemberCounts(Object.fromEntries(memberResults));
+
+        const taskResults = await Promise.all(
+          data.map(async (project) => {
+            try {
+              const tasks = await getProjectTasks(project.id);
+
+              return [
+                project.id,
+                {
+                  total: tasks.length,
+                  completed: tasks.filter((task) => task.status === "DONE").length,
+                },
+              ] as const;
+            } catch {
+              return [
+                project.id,
+                {
+                  total: 0,
+                  completed: 0,
+                },
+              ] as const;
+            }
+          })
+        )
+
+        setTaskProgress(Object.fromEntries(taskResults));
       } catch {
         setError("Failed to load projects.");
       } finally {
@@ -31,9 +82,25 @@ const Projects = () => {
     loadProjects();
   }, []);
 
-  const filteredProjects = projects.filter((project) => 
-    project.name.toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const filteredProjects = projects
+    .filter((project) => 
+      project.name.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+    .sort((a,b) => {
+      if (activeFilter === "RECENT") {
+        return (
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      }
+
+      if (activeFilter === "UPDATED") {
+        return (
+          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+        );
+      }
+
+      return 0;
+    })
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper text-neutral">
@@ -129,7 +196,22 @@ const Projects = () => {
                 <ProjectFilter
                   label="All"
                   count={String(projects.length)}
-                  active
+                  active={activeFilter === "ALL"}
+                  onClick={() => setActiveFilter("ALL")}
+                />
+
+                <ProjectFilter
+                  label="Recently Created"
+                  count=""
+                  active={activeFilter === "RECENT"}
+                  onClick={() => setActiveFilter("RECENT")}
+                />
+
+                <ProjectFilter
+                  label="Recently Updated"
+                  count=""
+                  active={activeFilter === "UPDATED"}
+                  onClick={() => setActiveFilter("UPDATED")}
                 />
               </div>
             </section>
@@ -163,6 +245,8 @@ const Projects = () => {
                     <ProjectCard
                       key={project.id}
                       project={project}
+                      memberCount={memberCounts[project.id] ?? 0}
+                      taskProgress={taskProgress[project.id] ?? {total: 0, completed: 0}}
                     />
                   ))}
                 </div>
@@ -198,9 +282,23 @@ const Projects = () => {
 
 const ProjectCard = ({
   project,
+  memberCount,
+  taskProgress,
 }: {
   project: Project;
+  memberCount: number;
+  taskProgress: {
+    total: number;
+    completed: number;
+  };
 }) => {
+  const progressPercentage = 
+    taskProgress.total === 0
+      ? 0
+      : Math.round(
+        (taskProgress.completed / taskProgress.total) * 100
+      );
+
   return (
     <Link
       to={`/projects/${project.id}`}
@@ -235,6 +333,62 @@ const ProjectCard = ({
       <p className="min-h-12 text-sm leading-6 text-muted">
         {project.description || "No description provided."}
       </p>
+      
+      <div className="mt-4 flex items-center justify-between gap-3">
+        {/* Project Owner */}
+        <div className="flex min-w-0 items-center gap-2">
+          {project.owner_avatar_url ? (
+            <img 
+              src={project.owner_avatar_url} 
+              alt={project.owner_name} 
+              className="h-7 w-7 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-secondary">
+              {project.owner_name?.charAt(0).toUpperCase() || "U"}
+            </span>
+          )}
+
+          <div className="min-w-0">
+            <p className="text-[10px] text-muted">Project Owner</p>
+            <p className="truncate text-xs font-medium text-neutral">
+              {project.owner_name}
+            </p>
+          </div>
+        </div>
+
+        {/* Team Members */}
+        <div className="flex shrink-0 items-center gap-2 text-xs text-muted">
+          <UsersIcon />
+          <span>
+            {memberCount} {memberCount === 1 ? "member" : "members"}
+          </span>
+        </div>
+      </div>
+
+      {/* Task Progress */}
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-xs font-medium text-muted">
+            Task Progress
+          </span>
+
+          <span className="text-xs font-semibold text-primary">
+            {progressPercentage}%
+          </span>
+        </div>
+
+        <div className="h-2 overflow-hidden rounded-full bg-secondary">
+          <div 
+            className="h-full rounded-full bg-primary transition-all duration-300"
+            style={{ width: `${progressPercentage}%` }}
+          />
+        </div>
+
+        <p className="mt-2 text-[11px] text-muted">
+          {taskProgress.completed} of {taskProgress.total} tasks completed
+        </p>
+      </div>
 
       {/* Footer */}
       <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
@@ -281,14 +435,17 @@ const ProjectFilter = ({
   label,
   count,
   active = false,
+  onClick,
 }: {
   label: string;
   count: string;
   active?: boolean;
+  onClick: () => void;
 }) => {
   return (
     <button
       type="button"
+      onClick={onClick}
       className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${
         active
           ? "bg-panel text-neutral shadow-sm"
@@ -319,6 +476,20 @@ const SearchIcon = () => (
     <path d="m16 16 5 5" />
   </svg>
 );
+
+const UsersIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    className="h-4 w-4 shrink-0"
+  >
+    <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+    <circle cx="10" cy="7" r="4" />
+    <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+)
 
 const PlusIcon = () => (
   <svg
