@@ -25,6 +25,26 @@ const priorityLabels: Record<Priority, string> = {
   URGENT: "Urgent",
 };
 
+const getDeadlineStatus = (dueDate: string | null) => {
+  if (!dueDate) return "NO_DATE";
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+
+  if (due.getTime() < today.getTime()) {
+    return "OVERDUE";
+  }
+
+  if (due.getTime() === today.getTime()) {
+    return "TODAY";
+  }
+
+  return "UPCOMING";
+}
+
 function StatusBadge({ status }: { status: ApiTask["status"] }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-tertiary">
@@ -81,7 +101,11 @@ function TaskRow({
           navigate(`/projects/${task.project_id}/tasks/${task.id}`);
         }
       }}
-      className="group cursor-pointer block border-b border-line px-4 py-4 last:border-b-0 hover:bg-secondary/25 sm:px-5"
+      className={`group cursor-pointer block border-b border-line px-4 py-4 last:border-b-0 sm:px-5 transition-colors ${
+        task.status === "DONE"
+          ? "bg-green-50/50 hover:bg-green-50"
+          : "hover:bg-secondary/25"
+      }`}
     >
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem] lg:items-center">
         {/* Task */}
@@ -95,8 +119,22 @@ function TaskRow({
           </div>
 
           <h3
-            className="truncate text-sm font-medium text-neutral group-hover:text-primary">
-            {task.title}
+            className={`truncate text-sm font-medium ${
+              task.status === "DONE"
+               ? "text-muted line-through"
+               : "text-neutral group-hover:text-primary"
+            }`}>
+            <span className="inline-flex items-center gap-2">
+              {task.status === "DONE" && (
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+                  <CheckIcon />
+                </span>
+              )}
+
+              <span className={`truncate ${task.status === "DONE" ? "line-through" : ""}`}>
+                {task.title}
+              </span>
+            </span>
           </h3>
         </div>
 
@@ -165,12 +203,31 @@ function TaskRow({
             Due
           </p>
 
-          <span className="text-sm text-muted">
-            {task.due_date
-              ? new Date(task.due_date).toLocaleDateString()
-              : "No due date"
-            }
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted">
+              {task.due_date
+                ? new Date(task.due_date).toLocaleDateString()
+                : "No due date"}
+            </span>
+
+            {task.due_date && getDeadlineStatus(task.due_date) !== "NO_DATE" && (
+              <span
+                className={`rounded-full px-2 py-1 text-[10px] font-medium ${
+                  getDeadlineStatus(task.due_date) === "OVERDUE"
+                    ? "bg-red-100 text-red-700"
+                    : getDeadlineStatus(task.due_date) === "TODAY"
+                      ? "bg-orange-100 text-orange-700"
+                      : "bg-green-100 text-green-700"
+                }`}
+              >
+                {getDeadlineStatus(task.due_date) === "OVERDUE"
+                  ? "Overdue"
+                  : getDeadlineStatus(task.due_date) === "TODAY"
+                    ? "Due Today"
+                    : "Upcoming"}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -236,7 +293,9 @@ const MyTasks = () => {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "TODO" | "IN_PROGRESS" | "IN_REVIEW" | "DONE">("ALL");
   const [priorityFilter, setPriorityFilter] = useState<"ALL" | "LOW" | "MEDIUM" | "HIGH" | "URGENT">("ALL");
 
-  const [sortBy, setSortBy] = useState<"due_asc" | "due_desc" | "priority" | "recent">("due_asc");
+  const [sortBy, setSortBy] = useState<
+    "overdue" | "due_asc" | "due_desc" | "priority" | "recent"
+  >("overdue");
 
   useEffect(() => {
     const fetchMyTasks = async () => {
@@ -331,6 +390,24 @@ const MyTasks = () => {
 
   const urgentTasks = tasks.filter((task) => task.priority === "URGENT").length;
 
+  const overdueTasks = tasks.filter(
+    (task) => 
+      task.status !== "DONE" &&
+      getDeadlineStatus(task.due_date) === "OVERDUE"
+  ).length;
+
+  const dueTodayTasks = tasks.filter(
+    (task) => 
+      task.status !== "DONE" &&
+      getDeadlineStatus(task.due_date) === "TODAY"
+  ).length;
+
+  const upcomingDeadlineTasks = tasks.filter(
+    (task) => 
+      task.status !== "DONE" &&
+      getDeadlineStatus(task.due_date) === "UPCOMING"
+  ).length;
+
   const filteredTasks = tasks.filter((task) => {
     const matchesSearch = task.title
       .toLowerCase()
@@ -346,6 +423,24 @@ const MyTasks = () => {
   });
 
   const sortedTasks = [...filteredTasks].sort((a, b) => {
+    if (sortBy === "overdue") {
+      const aOverdue = 
+        a.status !== "DONE" &&
+        getDeadlineStatus(a.due_date) === "OVERDUE";
+
+      const bOverdue = 
+        b.status !== "DONE" &&
+        getDeadlineStatus(b.due_date) === "OVERDUE";
+
+      if (aOverdue && !bOverdue) return -1;
+      if (!aOverdue && bOverdue) return 1;
+
+      return (
+        new Date(a.due_date || "9999-12-31").getTime() -
+        new Date(b.due_date || "9999-12-31").getTime()
+      );
+    }
+
     if (sortBy === "due_asc" || sortBy === "due_desc") {
       if (!a.due_date) return 1;
       if (!b.due_date) return -1;
@@ -409,7 +504,7 @@ const MyTasks = () => {
             </section>
 
             {/* Summary */}
-            <section className="mb-6 grid gap-3 sm:grid-cols-3">
+            <section className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <div className="rounded-xl border border-line bg-panel p-4">
                 <div className="mb-3 flex items-center gap-2 text-muted">
                   <ListIcon />
@@ -435,6 +530,45 @@ const MyTasks = () => {
                 </div>
 
                 <p className="text-2xl font-semibold">{completedTasks}</p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-panel p-4">
+                <div className="mb-3 flex items-center gap-2 text-red-600">
+                  <ClockIcon />
+                  <span className="text-xs font-medium">
+                    Overdue
+                  </span>
+                </div>
+
+                <p className="text-2xl font-semibold text-red-600">
+                  {overdueTasks}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-panel p-4">
+                <div className="mb-3 flex items-center gap-2 text-orange-600">
+                  <ClockIcon />
+                  <span className="text-xs font-medium">
+                    Due Today
+                  </span>
+                </div>
+
+                <p className="text-2xl font-semibold text-orange-600">
+                  {dueTodayTasks}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-panel p-4">
+                <div className="mb-3 flex items-center gap-2 text-green-600">
+                  <ClockIcon />
+                  <span className="text-xs font-medium">
+                    Upcoming
+                  </span>
+                </div>
+
+                <p className="text-2xl font-semibold text-green-600">
+                  {upcomingDeadlineTasks}
+                </p>
               </div>
             </section>
 
@@ -500,6 +634,7 @@ const MyTasks = () => {
                     onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                     className="h-10 rounded-lg border border-line bg-paper px-3 text-sm outline-none focus:border-primary"
                   >
+                    <option value="overdue">Overdue First</option>
                     <option value="due_asc">Due Date (Earliest)</option>
                     <option value="due_desc">Due Date (Latest)</option>
                     <option value="priority">Priority (Highest)</option>
