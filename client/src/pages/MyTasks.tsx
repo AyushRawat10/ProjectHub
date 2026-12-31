@@ -641,6 +641,21 @@ const MyTasks = () => {
                     <option value="recent">Recently Created</option>
                   </select>
                 </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setStatusFilter("ALL");
+                      setPriorityFilter("ALL");
+                      setSortBy("overdue");
+                    }}
+                    className="text-xs font-medium text-primary transition-colors hover:text-tertiary hover:underline"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
               </div>
 
               {/* Table Header */}
