@@ -10,6 +10,8 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [searchQuery, setSearchQuery] = useState("");
+
   useEffect(() => {
     const loadProjects = async () => {
       try {
@@ -28,6 +30,10 @@ const Projects = () => {
 
     loadProjects();
   }, []);
+
+  const filteredProjects = projects.filter((project) => 
+    project.name.toLowerCase().includes(searchQuery.toLowerCase())
+  )
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper text-neutral">
@@ -68,7 +74,7 @@ const Projects = () => {
                       variant="default"
                       className="px-2.5 py-1 text-xs"
                     >
-                      {projects.length} total
+                      {filteredProjects.length} total
                     </Badge>
                   </div>
 
@@ -98,8 +104,20 @@ const Projects = () => {
                 <input
                   type="text"
                   placeholder="Filter projects..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
                   className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
                 />
+
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="shrink-0 text-xs font-medium text-primary hover:text-tertiary"
+                  >
+                    Clear
+                  </button>
+                )}
 
                 <span className="hidden rounded border border-line px-1.5 py-0.5 text-[10px] sm:block">
                   ⌘K
@@ -127,14 +145,21 @@ const Projects = () => {
                 <div className="rounded-xl border border-red-200 bg-red-50 p-8 text-center">
                   <p className="text-sm text-red-600">{error}</p>
                 </div>
-              ) : projects.length === 0 ? (
+              ) : filteredProjects.length === 0 ? (
                 <div className="rounded-xl border border-line bg-panel p-8 text-center">
-                  <p className="font-display text-lg font-semibold">No projects yet</p>
-                  <p className="mt-1 text-sm text-muted">Create you first project to get started</p>
+                  <p className="font-display text-lg font-semibold">
+                    {searchQuery ? "No matching projects found" : "No projects yet"}
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    {searchQuery
+                      ? "Try searching with a different project name."
+                      : "Create your first project to get started"
+                    }
+                  </p>
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {projects.map((project) => (
+                  {filteredProjects.map((project) => (
                     <ProjectCard
                       key={project.id}
                       project={project}
