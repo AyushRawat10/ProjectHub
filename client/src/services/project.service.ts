@@ -53,3 +53,39 @@ export const getProjectById = async (
 
   return response.data.project;
 }
+
+type UpdateProjectResponse = {
+  message: string;
+  project: Project;
+};
+
+type DeleteProjectResponse = {
+  message: string;
+};
+
+export type UpdateProjectData = {
+  name?: string;
+  description?: string;
+};
+
+export const updateProject = async (
+  projectId: string,
+  data: UpdateProjectData
+): Promise<Project> => {
+  const response = await api.patch<UpdateProjectResponse>(
+    `/projects/${projectId}`,
+    data
+  );
+
+  return response.data.project;
+};
+
+export const deleteProject = async (
+  projectId: string
+): Promise<string> => {
+  const response = await api.delete<DeleteProjectResponse>(
+    `/projects/${projectId}`
+  )
+
+  return response.data.message
+}
