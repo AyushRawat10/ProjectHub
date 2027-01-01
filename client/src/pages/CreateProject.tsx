@@ -13,6 +13,8 @@ const CreateProject = () => {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const MAX_NAME_LENGTH = 60;
+  const MAX_DESCRIPTION_LENGTH = 300;
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -22,6 +24,11 @@ const CreateProject = () => {
 
     if (!name.trim()) {
       setError("Project name is required.");
+      return;
+    }
+
+    if (name.trim().length < 3) {
+      setError("Project name must be at least 3 characters long.")
       return;
     }
 
@@ -86,11 +93,19 @@ const CreateProject = () => {
                   label="Project name"
                   name="name"
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (error) setError("");
+                  }}
                   placeholder="e.g. ProjectHub"
+                  maxLength={MAX_NAME_LENGTH}
                   disabled={submitting}
                 />
 
+                <p className="mt-1 text-right text-xs text-muted">
+                  {name.length}/{MAX_NAME_LENGTH}
+                </p>
+                
                 <div>
                   <label
                     htmlFor="description"
@@ -103,14 +118,20 @@ const CreateProject = () => {
                     id="description"
                     name="description"
                     value={description}
-                    onChange={(event) =>
-                      setDescription(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setDescription(event.target.value);
+                      if (error) setError("");
+                    }}
                     placeholder="Describe what this project is about..."
                     rows={5}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
                     disabled={submitting}
                     className="w-full resize-none rounded-lg border border-line bg-panel px-3 py-2.5 text-sm text-neutral outline-none transition-colors placeholder:text-muted/70 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                   />
+
+                  <p className="mt-1 text-right text-xs text-muted">
+                    {description.length}/{MAX_DESCRIPTION_LENGTH}
+                  </p>
                 </div>
 
                 {error && (
