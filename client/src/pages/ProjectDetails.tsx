@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import Sidebar from "../components/layouts/Sidebar";
 import Button from "../components/ui/Button";
 import AppHeader from "../components/layouts/AppHeader";
@@ -7,7 +7,7 @@ import Badge from "../components/ui/Badge";
 import Modal from "../components/ui/Modal";
 import Input from "../components/ui/Input";
 
-import { getProjectById, type Project } from "../services/project.service";
+import { getProjectById, updateProject, deleteProject, type Project } from "../services/project.service";
 import {
   addProjectMember,
   getProjectMembers,
@@ -21,11 +21,22 @@ import { useAuth } from "../context/AuthContext";
 
 const ProjectDetails = () => {
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingProject, setSavingProject] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(true);
@@ -170,6 +181,59 @@ const ProjectDetails = () => {
       setAddingMember(false);
     }
   };
+
+  const handleUpdateProject = async () => {
+    if (!projectId || !project) return;
+
+    if (!editName.trim()) {
+      setEditError("Project name is required.");
+      return;
+    }
+
+    try {
+      setSavingProject(true);
+      setEditError("");
+
+      const updatedProject = await updateProject(projectId, {
+        name: editName.trim(),
+        description: editDescription.trim(),
+      })
+
+      setProject((prev) =>
+        prev ? { ...prev, ...updatedProject } : updatedProject
+      );
+
+      setIsEditModalOpen(false)
+    } catch (error) {
+      console.error("Failed to update project:", error);
+      setEditError("Failed to update project. Please try again.");
+    } finally {
+      setSavingProject(false);
+    }
+  }
+
+  const handleDeleteProject = async () => {
+    if (!projectId) return;
+
+    try {
+      setDeletingProject(true);
+      setDeleteError("");
+
+      await deleteProject(projectId);
+
+      navigate("/projects", {
+        replace: true,
+        state: {
+          message: "Project deleted successfully.",
+        },
+      })
+    } catch (error) {
+      console.error("Failed to delete project:", error);
+      setDeleteError("Failed to delete project. Please try again.")
+    } finally {
+      setDeletingProject(false);
+    }
+  }
 
   const handleRemoveMember = async (userId: string) => {
     if(!projectId) {
@@ -347,10 +411,20 @@ const ProjectDetails = () => {
                     Open Board
                   </Link>
 
-                  <Button variant="outline">
-                    <EditIcon />
-                    Edit Project
-                  </Button>
+                  {project.owner_id === user?.id && (
+                    <Button 
+                      variant="outline"
+                      onClick={() => {
+                        setEditName(project.name);
+                        setEditDescription(project.description || "");
+                        setEditError("");
+                        setIsEditModalOpen(true);
+                      }}
+                    >
+                      <EditIcon />
+                      Edit Project
+                    </Button>
+                  )}
                 </div>
               </div>
             </section>
@@ -524,13 +598,19 @@ const ProjectDetails = () => {
                       Project Details
                     </h2>
 
-                    <button
-                      type="button"
-                      className="text-muted hover:text-neutral"
-                      aria-label="Project options"
-                    >
-                      <MoreIcon />
-                    </button>
+                    {project.owner_id === user?.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setIsDeleteModalOpen(true);
+                        }}
+                        className="text-xs font-medium text-red-600 transition-colors hover:text-red-700"
+                        aria-label="Project options"
+                      >
+                        Delete Project
+                      </button>
+                    )}
                   </div>
 
                   <div className="space-y-4">
@@ -679,6 +759,111 @@ const ProjectDetails = () => {
           </div>
         </main>
       </div>
+
+      <Modal 
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          if (!savingProject) {
+            setIsEditModalOpen(false)
+            setEditError("");
+          }
+        }}
+        title="Edit Project"
+      >
+        <div className="space-y-4">
+          <Input 
+            type="text"
+            placeholder="Project name"
+            value={editName}
+            onChange={(event) => setEditName(event.target.value)}
+          />
+
+          <div>
+            <label className="mb-2 block text-sm font-medium text-neutral">
+              Description
+            </label>
+
+            <textarea 
+              value={editDescription}
+              onChange={(event) => setEditDescription(event.target.value)}
+              placeholder="Describe your project..."
+              rows={4}
+              className="w-full resize-none rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-primary"
+            />
+          </div>
+
+          {editError && (
+            <p className="text-sm text-red-600">{editError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <Button
+              variant="outline"
+              disabled={savingProject}
+              onClick={() => setIsEditModalOpen(false)}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              variant="primary"
+              disabled={savingProject || !editName.trim()}
+              onClick={handleUpdateProject}
+            >
+              {savingProject ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!deletingProject) {
+            setIsDeleteModalOpen(false);
+            setDeleteError("");
+          }
+        }}
+        title="Delete Project"
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4">
+            <p className="text-sm font-medium text-red-700">
+              Are you sure you want to delete this project?
+            </p>
+
+            <p className="mt-2 text-sm leading-6 text-red-600">
+              This action cannot be undone. The project and its associated data may be permanently deleted.
+            </p>
+          </div>
+
+          <p className="text-sm text-muted">
+            Project: <strong className="text-neutral">{project.name}</strong>
+          </p>
+
+          {deleteError && (
+            <p className="text-sm text-red-600">{deleteError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <Button
+              variant="outline"
+              disabled={deletingProject}
+              onClick={() => setIsDeleteModalOpen(false)}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              variant="danger"
+              disabled={deletingProject}
+              onClick={handleDeleteProject}
+            >
+              {deletingProject ? "Deleting..." : "Delete Project"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={isInviteModalOpen}
