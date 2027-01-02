@@ -1,14 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import Sidebar from "../components/layouts/Sidebar";
 import AppHeader from "../components/layouts/AppHeader";
 import Button from "../components/ui/Button";
 import Badge from "../components/ui/Badge";
-import Modal from "../components/ui/Modal";
-import Input from "../components/ui/Input";
 
-import { createTask, getProjectTasks, type CreateTaskData, type Task, type TaskStatus, type TaskPriority} from "../services/task.service";
+import { getProjectTasks, type Task, type TaskStatus, type TaskPriority} from "../services/task.service";
 import { getProjectMembers, type ProjectMember } from "../services/project-member.service";
+
+import CreateTaskModal from "../components/ui/CreateTaskModal";
+import useCreateTask from "../hooks/useCreateTask";
 
 type GroupBy = "STATUS" | "PRIORITY" | "ASSIGNEE";
 type BoardColumn = {
@@ -46,18 +47,8 @@ const KanbanBoard = () => {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [groupBy, setGroupBy] = useState<GroupBy>("STATUS");
   const [showGroupMenu, setShowGroupMenu] = useState(false);
-  const [showCreateTaskModal, setShowCreateTaskModal] = useState(false);
-  const [creatingTask, setCreatingTask] = useState(false);
-  const [createTaskError, setCreateTaskError] = useState("");
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
-
-  const [newTask, setNewTask] = useState<CreateTaskData>({
-    title: "",
-    description: "",
-    priority: "MEDIUM",
-    status: "TODO",
-  })
 
   const loadTasks = async () => {
     if (!projectId) {
@@ -82,6 +73,17 @@ const KanbanBoard = () => {
       setLoading(false);
     }
   };
+
+  const {
+    showCreateTaskModal,
+    setShowCreateTaskModal,
+    newTask,
+    setNewTask,
+    createTaskError,
+    creatingTask,
+    openCreateTaskModal,
+    handleCreateTask
+  } = useCreateTask(projectId, loadTasks);
 
   useEffect(() => {
     loadTasks();
@@ -144,59 +146,6 @@ const KanbanBoard = () => {
         return 0;
     }
   });
-
-  const handleCreateTask = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    if (!projectId) {
-      setCreateTaskError("Project ID is missing.");
-      return;
-    }
-
-    if (!newTask.title.trim()) {
-      setCreateTaskError("Task title is required.");
-      return;
-    }
-
-    try {
-      setCreatingTask(true);
-      setCreateTaskError("");
-
-      const taskData: CreateTaskData = {
-        ...newTask,
-        title: newTask.title.trim(),
-        description: newTask.description?.trim() || undefined,
-      };
-
-      await createTask(projectId, taskData);
-
-      setShowCreateTaskModal(false);
-
-      await loadTasks();
-      setNewTask({
-        title: "",
-        description: "",
-        priority: "MEDIUM",
-        status: "TODO",
-      });
-    } catch {
-      setCreateTaskError("Failed to create task. Please try again.");
-    } finally {
-      setCreatingTask(false);
-    }
-  };
-
-  const openCreateTaskModal = (status: TaskStatus = "TODO") => {
-    setNewTask({
-      title: "",
-      description: "",
-      priority: "MEDIUM",
-      status,
-    });
-
-    setCreateTaskError("");
-    setShowCreateTaskModal(true);
-  }
 
   const assigneeColumns: BoardColumn[] = [
     ...Array.from(
@@ -633,145 +582,17 @@ const KanbanBoard = () => {
         </div>
       </div>
 
-      <Modal
+      <CreateTaskModal
         isOpen={showCreateTaskModal}
-        onClose={() => {
-          if (!creatingTask) {
-            setShowCreateTaskModal(false);
-            setCreateTaskError("");
-          }
-        }}
-        title="Create New Task"
-        description="Add a task to your project board."
-      >
-        <form onSubmit={handleCreateTask} className="space-y-4">
-          <Input
-            label="Task Title"
-            placeholder="Enter task title"
-            value={newTask.title}
-            onChange={(event) =>
-              setNewTask((current) => ({
-                ...current,
-                title: event.target.value,
-              }))
-            }
-            required
-          />
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral">
-              Description
-            </label>
-
-            <textarea
-              value={newTask.description ?? ""}
-              onChange={(event) =>
-                setNewTask((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              placeholder="Describe the task..."
-              rows={3}
-              className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm text-neutral outline-none focus:border-primary"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="assigneeId"
-              className="mb-1.5 block text-sm font-medium text-neutral"
-            >
-              Assignee
-            </label>
-
-            <select
-              id="assigneeId"
-              value={newTask.assigneeId ?? ""}
-              onChange={(event) =>
-                setNewTask((current) => ({
-                  ...current,
-                  assigneeId: event.target.value || undefined,
-                }))
-              }
-              disabled={membersLoading}
-              className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm text-neutral outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value="">
-                {membersLoading ? "Loading members..." : "Unassigned"}
-              </option>
-
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name} ({member.email})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral">
-              Priority
-            </label>
-
-            <select
-              value={newTask.priority ?? "MEDIUM"}
-              onChange={(event) =>
-                setNewTask((current) => ({
-                  ...current,
-                  priority: event.target.value as TaskPriority,
-                }))
-              }
-              className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm text-neutral outline-none focus:border-primary"
-            >
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-              <option value="URGENT">Urgent</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral">
-              Status
-            </label>
-
-            <select
-              value={newTask.status ?? "TODO"}
-              onChange={(event) =>
-                setNewTask((current) => ({
-                  ...current,
-                  status: event.target.value as TaskStatus,
-                }))
-              }
-              className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-sm text-neutral outline-none focus:border-primary"
-            >
-              <option value="TODO">To Do</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="IN_REVIEW">In Review</option>
-              <option value="DONE">Done</option>
-            </select>
-          </div>
-
-          {createTaskError && (
-            <p className="text-sm text-red-600">{createTaskError}</p>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              onClick={() => setShowCreateTaskModal(false)}
-              disabled={creatingTask}
-            >
-              Cancel
-            </Button>
-
-            <Button type="submit" disabled={creatingTask}>
-              {creatingTask ? "Creating..." : "Create Task"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onClose={() => setShowCreateTaskModal(false)}
+        newTask={newTask}
+        setNewTask={setNewTask}
+        members={members}
+        membersLoading={membersLoading}
+        error={createTaskError}
+        creating={creatingTask}
+        onSubmit={handleCreateTask}
+      />  
     </>
   );
 };
