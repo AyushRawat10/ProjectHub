@@ -382,6 +382,24 @@ const ProjectDetails = () => {
     (member) => member.role !== "ADMIN",
   ).length;
 
+  const isProjectOwner = project?.owner_id === user?.id;
+
+  const currentUserRole = isProjectOwner
+    ? "OWNER"
+    : members.find((member) => member.id === user?.id)?.role;
+
+  const canInviteMembers = 
+    currentUserRole === "OWNER" || currentUserRole === "ADMIN";
+  
+  const canChangeMemberRoles = currentUserRole === "OWNER";
+
+  const canRemoveMember = (memberRole: "ADMIN" | "MEMBER") => {
+    return (
+      isProjectOwner ||
+      (currentUserRole === "ADMIN" && memberRole === "MEMBER")
+    )
+  }
+
   const filteredMembers = otherMembers.filter((member) => {
     const matchesSearch = member.name
       .toLowerCase()
@@ -769,21 +787,23 @@ const ProjectDetails = () => {
                             Manage Members
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsTeamMenuOpen(false);
-                              setIsInviteModalOpen(true);
-                              setUserSearch("");
-                              setAvailableUsers([]);
-                              setSelectedUserId("");
-                              setInviteError("");
-                              setInviteSuccess("");
-                            }}
-                            className="w-full rounded-md px-3 py-2 text-left text-sm text-neutral hover:bg-paper"
-                          >
-                            Invite Member
-                          </button>
+                          {canInviteMembers && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsTeamMenuOpen(false);
+                                setIsInviteModalOpen(true);
+                                setUserSearch("");
+                                setAvailableUsers([]);
+                                setSelectedUserId("");
+                                setInviteError("");
+                                setInviteSuccess("");
+                              }}
+                              className="w-full rounded-md px-3 py-2 text-left text-sm text-neutral hover:bg-paper"
+                            >
+                              Invite Member
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -860,21 +880,23 @@ const ProjectDetails = () => {
                     )}
                   </div>
 
-                  <Button
-                    variant="secondary"
-                    className="mt-5 w-full"
-                    onClick={() => {
-                      setIsInviteModalOpen(true);
-                      setUserSearch("");
-                      setAvailableUsers([]);
-                      setSelectedUserId("");
-                      setInviteError("");
-                      setInviteSuccess("");
-                    }}
-                  >
-                    <PlusIcon />
-                    Invite Member
-                  </Button>
+                  {canInviteMembers && (
+                    <Button
+                      variant="secondary"
+                      className="mt-5 w-full"
+                      onClick={() => {
+                        setIsInviteModalOpen(true);
+                        setUserSearch("");
+                        setAvailableUsers([]);
+                        setSelectedUserId("");
+                        setInviteError("");
+                        setInviteSuccess("");
+                      }}
+                    >
+                      <PlusIcon />
+                      Invite Member
+                    </Button>
+                  )}
                 </section>
 
                 {/* Quick actions */}
@@ -906,12 +928,8 @@ const ProjectDetails = () => {
                       variant="secondary"
                       className="w-full justify-start px-3 py-2.5 text-left"
                       onClick={() => {
-                        setIsInviteModalOpen(true);
-                        setUserSearch("");
-                        setAvailableUsers([]);
-                        setSelectedUserId("");
-                        setInviteError("");
-                        setInviteSuccess("");
+                        setIsTeamMenuOpen(false);
+                        setIsManageMembersOpen(true);
                       }}
                     >
                       <UsersIcon />
@@ -1196,17 +1214,17 @@ const ProjectDetails = () => {
                       name={member.name}
                       role={member.role === "ADMIN" ? "Admin" : "Member"}
                       memberRole={
-                        project.owner_id === user?.id ? member.role : undefined
+                        canChangeMemberRoles ? member.role : undefined
                       }
                       onRoleChange={
-                        project.owner_id === user?.id
+                        canChangeMemberRoles
                           ? (newRole) =>
                               handleUpdateMemberRole(member.id, newRole)
                           : undefined
                       }
                       updatingRole={removingMemberId === member.id}
                       onRemove={
-                        project.owner_id === user?.id
+                        canRemoveMember(member.role)
                           ? () => handleRemoveMember(member.id)
                           : undefined
                       }
