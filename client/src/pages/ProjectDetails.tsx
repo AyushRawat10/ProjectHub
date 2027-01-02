@@ -7,7 +7,12 @@ import Badge from "../components/ui/Badge";
 import Modal from "../components/ui/Modal";
 import Input from "../components/ui/Input";
 
-import { getProjectById, updateProject, deleteProject, type Project } from "../services/project.service";
+import {
+  getProjectById,
+  updateProject,
+  deleteProject,
+  type Project,
+} from "../services/project.service";
 import {
   addProjectMember,
   getProjectMembers,
@@ -16,8 +21,14 @@ import {
   type ProjectMember,
 } from "../services/project-member.service";
 import { getProjectTasks, type Task } from "../services/task.service";
-import { searchAvailableUsers, type AvailableUser } from "../services/user.service";
+import {
+  searchAvailableUsers,
+  type AvailableUser,
+} from "../services/user.service";
 import { useAuth } from "../context/AuthContext";
+
+import CreateTaskModal from "../components/ui/CreateTaskModal";
+import useCreateTask from "../hooks/useCreateTask";
 
 const ProjectDetails = () => {
   const { projectId } = useParams();
@@ -41,6 +52,13 @@ const ProjectDetails = () => {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(true);
 
+  const [isTeamMenuOpen, setIsTeamMenuOpen] = useState(false);
+  const [isManageMembersOpen, setIsManageMembersOpen] = useState(false);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<
+    "ALL" | "ADMIN" | "MEMBER"
+  >("ALL");
+
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
 
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -54,6 +72,41 @@ const ProjectDetails = () => {
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
+
+  const refreshTasks = async () => {
+    if (!projectId) return;
+
+    try {
+      setTasksLoading(true);
+
+      const data = await getProjectTasks(projectId);
+      setTasks(data);
+    } catch {
+      setTasks([]);
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
+  const {
+    showCreateTaskModal,
+    setShowCreateTaskModal,
+    newTask,
+    setNewTask,
+    createTaskError,
+    creatingTask,
+    openCreateTaskModal,
+    handleCreateTask,
+  } = useCreateTask(projectId, refreshTasks);
+
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((task) => task.status === "DONE").length;
+  const inProgressTasks = tasks.filter(
+    (task) => task.status === "IN_PROGRESS",
+  ).length;
+
+  const progressPercentage =
+    totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
 
   useEffect(() => {
     if (!projectId) {
@@ -79,19 +132,19 @@ const ProjectDetails = () => {
 
     loadProject();
   }, [projectId]);
-  
+
   useEffect(() => {
     if (!projectId) {
       setMembersLoading(false);
       return;
     }
-    
+
     const loadMembers = async () => {
       try {
         setMembersLoading(true);
-        
+
         const data = await getProjectMembers(projectId);
-        
+
         setMembers(data);
       } catch {
         setMembers([]);
@@ -99,22 +152,22 @@ const ProjectDetails = () => {
         setMembersLoading(false);
       }
     };
-    
+
     loadMembers();
   }, [projectId]);
-  
+
   useEffect(() => {
     if (!projectId) {
       setTasksLoading(false);
       return;
     }
-    
+
     const loadTasks = async () => {
       try {
         setTasksLoading(true);
-        
+
         const data = await getProjectTasks(projectId);
-        
+
         setTasks(data);
       } catch {
         setTasks([]);
@@ -122,7 +175,7 @@ const ProjectDetails = () => {
         setTasksLoading(false);
       }
     };
-    
+
     loadTasks();
   }, [projectId]);
 
@@ -138,10 +191,7 @@ const ProjectDetails = () => {
         setSearchLoading(true);
         setInviteError("");
 
-        const users = await searchAvailableUsers(
-          projectId,
-          userSearch.trim()
-        );
+        const users = await searchAvailableUsers(projectId, userSearch.trim());
 
         setAvailableUsers(users);
       } catch {
@@ -197,20 +247,20 @@ const ProjectDetails = () => {
       const updatedProject = await updateProject(projectId, {
         name: editName.trim(),
         description: editDescription.trim(),
-      })
+      });
 
       setProject((prev) =>
-        prev ? { ...prev, ...updatedProject } : updatedProject
+        prev ? { ...prev, ...updatedProject } : updatedProject,
       );
 
-      setIsEditModalOpen(false)
+      setIsEditModalOpen(false);
     } catch (error) {
       console.error("Failed to update project:", error);
       setEditError("Failed to update project. Please try again.");
     } finally {
       setSavingProject(false);
     }
-  }
+  };
 
   const handleDeleteProject = async () => {
     if (!projectId) return;
@@ -226,22 +276,22 @@ const ProjectDetails = () => {
         state: {
           message: "Project deleted successfully.",
         },
-      })
+      });
     } catch (error) {
       console.error("Failed to delete project:", error);
-      setDeleteError("Failed to delete project. Please try again.")
+      setDeleteError("Failed to delete project. Please try again.");
     } finally {
       setDeletingProject(false);
     }
-  }
+  };
 
   const handleRemoveMember = async (userId: string) => {
-    if(!projectId) {
+    if (!projectId) {
       return;
     }
 
     const confirmed = window.confirm(
-      "Are you sure you want to remove this member from the project?"
+      "Are you sure you want to remove this member from the project?",
     );
 
     if (!confirmed) {
@@ -265,7 +315,7 @@ const ProjectDetails = () => {
 
   const handleUpdateMemberRole = async (
     userId: string,
-    role: "ADMIN" | "MEMBER"
+    role: "ADMIN" | "MEMBER",
   ) => {
     if (!projectId) {
       return;
@@ -285,8 +335,8 @@ const ProjectDetails = () => {
     } finally {
       setRemovingMemberId(null);
     }
-  }
-  
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-paper">
@@ -317,6 +367,32 @@ const ProjectDetails = () => {
       </div>
     );
   }
+
+  const otherMembers = members.filter(
+    (member) => member.id !== project?.owner_id,
+  );
+
+  const totalTeamMembers = otherMembers.length + (project ? 1 : 0);
+
+  const adminCount = otherMembers.filter(
+    (member) => member.role === "ADMIN",
+  ).length;
+
+  const regularMemberCount = otherMembers.filter(
+    (member) => member.role !== "ADMIN",
+  ).length;
+
+  const filteredMembers = otherMembers.filter((member) => {
+    const matchesSearch = member.name
+      .toLowerCase()
+      .includes(memberSearch.toLowerCase());
+
+    const matchesRole = 
+      memberRoleFilter === "ALL" || 
+      member.role === memberRoleFilter;
+
+    return matchesSearch && matchesRole;
+  });
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-paper text-neutral">
@@ -386,16 +462,16 @@ const ProjectDetails = () => {
                       {project.description}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+                    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
                       <span className="flex items-center gap-1.5">
                         <UserSmallIcon />
-                        Owner ID:{" "}
+                        Owner:{" "}
                         <strong className="font-medium text-neutral">
-                          {project.owner_id}
+                          {project.owner_name}
                         </strong>
                       </span>
 
-                      <span className="font-mono">{project.id}</span>
+                      <span className="font-mono">ID: {project.id}</span>
                     </div>
                   </div>
                 </div>
@@ -412,7 +488,7 @@ const ProjectDetails = () => {
                   </Link>
 
                   {project.owner_id === user?.id && (
-                    <Button 
+                    <Button
                       variant="outline"
                       onClick={() => {
                         setEditName(project.name);
@@ -460,30 +536,46 @@ const ProjectDetails = () => {
                 {/* Task progress */}
 
                 <section className="rounded-xl border border-line bg-panel p-5 sm:p-6">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold">
-                      Project Information
-                    </h2>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="font-display text-lg font-semibold">
+                        Project Progress
+                      </h2>
 
-                    <p className="mt-1 text-sm text-muted">
-                      Basic information about this project.
-                    </p>
+                      <p className="mt-1 text-sm text-muted">
+                        Overall task completion status.
+                      </p>
+                    </div>
+
+                    <span className="text-2xl font-semibold text-primary">
+                      {progressPercentage}%
+                    </span>
                   </div>
 
-                  <div className="mt-5 space-y-4">
-                    <DetailRow
-                      label="Created"
-                      value={new Date(project.created_at).toLocaleDateString()}
+                  <div className="mt-5 h-3 overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-500"
+                      style={{ width: `${progressPercentage}%` }}
                     />
+                  </div>
 
-                    <DetailRow
-                      label="Last Updated"
-                      value={new Date(project.updated_at).toLocaleDateString()}
-                    />
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    <div className="rounded-lg bg-paper p-3">
+                      <p className="text-xl font-semibold">{totalTasks}</p>
+                      <p className="mt-1 text-xs text-muted">Total Tasks</p>
+                    </div>
 
-                    <DetailRow label="Owner ID" value={project.owner_id} mono />
+                    <div className="rounded-lg bg-paper p-3">
+                      <p className="text-xl font-semibold text-primary">
+                        {completedTasks}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">Completed</p>
+                    </div>
 
-                    <DetailRow label="Project ID" value={project.id} mono />
+                    <div className="rounded-lg bg-paper p-3">
+                      <p className="text-xl font-semibold">{inProgressTasks}</p>
+                      <p className="mt-1 text-xs text-muted">In Progress</p>
+                    </div>
                   </div>
                 </section>
 
@@ -512,9 +604,7 @@ const ProjectDetails = () => {
                   <div className="divide-y divide-line">
                     {tasksLoading ? (
                       <div className="p-5">
-                        <p className="text-sm text-muted">
-                          Loading tasks...
-                        </p>
+                        <p className="text-sm text-muted">Loading tasks...</p>
                       </div>
                     ) : tasks.length === 0 ? (
                       <div className="p-5">
@@ -523,33 +613,52 @@ const ProjectDetails = () => {
                         </p>
                       </div>
                     ) : (
-                      tasks.slice(0, 5).map((task) => (
-                        <Link
-                          key={task.id}
-                          to={`/projects/${project.id}/tasks/${task.id}`}
-                          className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-paper/60 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0">
-                            <div className="mb-1 flex flex-wrap items-center gap-2">
-                              <Badge variant="muted">
-                                {task.priority}
-                              </Badge>
+                      tasks.slice(0, 5).map((task) => {
+                        const isOverdue =
+                          task.due_date &&
+                          task.status !== "DONE" &&
+                          new Date(task.due_date) < new Date();
 
-                              <Badge variant="default">
-                                {task.status}
-                              </Badge>
+                        return (
+                          <Link
+                            key={task.id}
+                            to={`/projects/${project.id}/tasks/${task.id}`}
+                            className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-paper/60 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0">
+                              <div className="mb-1 flex flex-wrap items-center gap-2">
+                                <Badge variant="muted">{task.priority}</Badge>
+
+                                <Badge variant="default" className="capitalize">
+                                  {task.status
+                                    .replaceAll("_", " ")
+                                    .toLowerCase()}
+                                </Badge>
+                              </div>
+
+                              <p className="truncate text-sm font-medium">
+                                {task.title}
+                              </p>
                             </div>
 
-                            <p className="truncate text-sm font-medium">
-                              {task.title}
-                            </p>
-                          </div>
+                            <div className="flex shrink-0 flex-col gap-1 text-xs text-muted sm:items-end">
+                              <span>{task.assignee_name ?? "Unassigned"}</span>
 
-                          <div className="shrink-0 text-xs text-muted">
-                            {task.assignee_name ?? "Unassigned"}
-                          </div>
-                        </Link>
-                      ))
+                              <span
+                                className={
+                                  isOverdue ? "font-semibold text-red-600" : ""
+                                }
+                              >
+                                {task.due_date
+                                  ? isOverdue
+                                    ? `Overdue: ${new Date(task.due_date).toLocaleDateString()}`
+                                    : `Due: ${new Date(task.due_date).toLocaleDateString()}`
+                                  : "No due date"}
+                              </span>
+                            </div>
+                          </Link>
+                        );
+                      })
                     )}
                   </div>
 
@@ -636,12 +745,71 @@ const ProjectDetails = () => {
                   <div className="mb-5 flex items-center justify-between">
                     <h2 className="font-display text-lg font-semibold">Team</h2>
 
-                    <button
-                      type="button"
-                      className="text-sm font-medium text-primary hover:underline"
-                    >
-                      Manage
-                    </button>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setIsTeamMenuOpen((prev) => !prev)}
+                        className="text-sm font-medium text-primary hover:underline"
+                        aria-label="Team options"
+                        aria-expanded={isTeamMenuOpen}
+                      >
+                        <MoreIcon />
+                      </button>
+
+                      {isTeamMenuOpen && (
+                        <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-line bg-panel p-1 shadow-lg">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsTeamMenuOpen(false);
+                              setIsManageMembersOpen(true);
+                            }}
+                            className="w-full rounded-md px-3 py-2 text-left text-sm text-neutral hover:bg-paper"
+                          >
+                            Manage Members
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsTeamMenuOpen(false);
+                              setIsInviteModalOpen(true);
+                              setUserSearch("");
+                              setAvailableUsers([]);
+                              setSelectedUserId("");
+                              setInviteError("");
+                              setInviteSuccess("");
+                            }}
+                            className="w-full rounded-md px-3 py-2 text-left text-sm text-neutral hover:bg-paper"
+                          >
+                            Invite Member
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mb-4 grid grid-cols-3 gap-2">
+                    <div className="rounded-lg border border-line bg-paper p-3">
+                      <p className="text-xs text-muted">Total</p>
+                      <p className="mt-1 text-xl font-semibold text-primary">
+                        {totalTeamMembers}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-line bg-paper p-3">
+                      <p className="text-xs text-muted">Admins</p>
+                      <p className="mt-1 text-xl font-semibold text-primary">
+                        {adminCount}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-line bg-paper p-3">
+                      <p className="text-xs text-muted">Members</p>
+                      <p className="mt-1 text-xl font-semibold text-primary">
+                        {regularMemberCount}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="space-y-3">
@@ -652,20 +820,20 @@ const ProjectDetails = () => {
                         {project && (
                           <Member
                             key={`owner-${project.id}`}
-                            initials={
-                              project.owner_name
-                                .split(" ")
-                                .map((word) => word[0])
-                                .slice(0, 2)
-                                .join("")
-                                .toUpperCase()
-                            }
+                            initials={project.owner_name
+                              .split(" ")
+                              .map((word) => word[0])
+                              .slice(0, 2)
+                              .join("")
+                              .toUpperCase()}
                             name={project.owner_name}
                             role="Owner"
                           />
                         )}
 
-                        {members.filter((member) => member.id !== project?.owner_id).length === 0 ? (
+                        {members.filter(
+                          (member) => member.id !== project?.owner_id,
+                        ).length === 0 ? (
                           <p className="text-sm text-muted">
                             No other members have been added yet.
                           </p>
@@ -682,23 +850,11 @@ const ProjectDetails = () => {
                                   .join("")
                                   .toUpperCase()}
                                 name={member.name}
-                                role={member.role === "ADMIN" ? "Admin" : "Member"}
-                                memberRole={
-                                  project?.owner_id === user?.id
-                                    ? member.role
-                                    : undefined
+                                role={
+                                  member.role === "ADMIN" ? "Admin" : "Member"
                                 }
-                                onRoleChange={
-                                  project?.owner_id === user?.id
-                                    ? (newRole) =>
-                                        handleUpdateMemberRole(member.id, newRole)
-                                    : undefined
-                                }
-                                updatingRole={removingMemberId === member.id}
-                                onRemove={() => handleRemoveMember(member.id)}
-                                removing={removingMemberId === member.id}
                               />
-                          ))
+                            ))
                         )}
                       </>
                     )}
@@ -740,6 +896,7 @@ const ProjectDetails = () => {
                     <Button
                       variant="secondary"
                       className="w-full justify-start px-3 py-2.5 text-left"
+                      onClick={() => openCreateTaskModal()}
                     >
                       <PlusIcon />
                       Create Task
@@ -748,6 +905,14 @@ const ProjectDetails = () => {
                     <Button
                       variant="secondary"
                       className="w-full justify-start px-3 py-2.5 text-left"
+                      onClick={() => {
+                        setIsInviteModalOpen(true);
+                        setUserSearch("");
+                        setAvailableUsers([]);
+                        setSelectedUserId("");
+                        setInviteError("");
+                        setInviteSuccess("");
+                      }}
                     >
                       <UsersIcon />
                       Manage Members
@@ -760,18 +925,18 @@ const ProjectDetails = () => {
         </main>
       </div>
 
-      <Modal 
+      <Modal
         isOpen={isEditModalOpen}
         onClose={() => {
           if (!savingProject) {
-            setIsEditModalOpen(false)
+            setIsEditModalOpen(false);
             setEditError("");
           }
         }}
         title="Edit Project"
       >
         <div className="space-y-4">
-          <Input 
+          <Input
             type="text"
             placeholder="Project name"
             value={editName}
@@ -783,7 +948,7 @@ const ProjectDetails = () => {
               Description
             </label>
 
-            <textarea 
+            <textarea
               value={editDescription}
               onChange={(event) => setEditDescription(event.target.value)}
               placeholder="Describe your project..."
@@ -792,9 +957,7 @@ const ProjectDetails = () => {
             />
           </div>
 
-          {editError && (
-            <p className="text-sm text-red-600">{editError}</p>
-          )}
+          {editError && <p className="text-sm text-red-600">{editError}</p>}
 
           <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button
@@ -833,7 +996,8 @@ const ProjectDetails = () => {
             </p>
 
             <p className="mt-2 text-sm leading-6 text-red-600">
-              This action cannot be undone. The project and its associated data may be permanently deleted.
+              This action cannot be undone. The project and its associated data
+              may be permanently deleted.
             </p>
           </div>
 
@@ -841,9 +1005,7 @@ const ProjectDetails = () => {
             Project: <strong className="text-neutral">{project.name}</strong>
           </p>
 
-          {deleteError && (
-            <p className="text-sm text-red-600">{deleteError}</p>
-          )}
+          {deleteError && <p className="text-sm text-red-600">{deleteError}</p>}
 
           <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button
@@ -872,7 +1034,8 @@ const ProjectDetails = () => {
       >
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            Search for registered users by name or email to add them to this project.
+            Search for registered users by name or email to add them to this
+            project.
           </p>
 
           <Input
@@ -886,9 +1049,7 @@ const ProjectDetails = () => {
             }}
           />
 
-          {inviteError && (
-            <p className="text-sm text-red-600">{inviteError}</p>
-          )}
+          {inviteError && <p className="text-sm text-red-600">{inviteError}</p>}
 
           {searchLoading && (
             <p className="text-sm text-muted">Searching users...</p>
@@ -898,9 +1059,7 @@ const ProjectDetails = () => {
             userSearch.trim().length >= 2 &&
             availableUsers.length === 0 &&
             !inviteError && (
-              <p className="text-sm text-muted">
-                No available users found.
-              </p>
+              <p className="text-sm text-muted">No available users found.</p>
             )}
 
           {availableUsers.length > 0 && (
@@ -929,9 +1088,7 @@ const ProjectDetails = () => {
                     <p className="truncate text-sm font-medium text-neutral">
                       {user.name}
                     </p>
-                    <p className="truncate text-xs text-muted">
-                      {user.email}
-                    </p>
+                    <p className="truncate text-xs text-muted">{user.email}</p>
                   </div>
 
                   {selectedUserId === user.id && (
@@ -966,6 +1123,126 @@ const ProjectDetails = () => {
           </div>
         </div>
       </Modal>
+
+      <Modal
+        isOpen={isManageMembersOpen}
+        onClose={() => {
+          setIsManageMembersOpen(false);
+          setMemberSearch("");
+          setMemberRoleFilter("ALL");
+        }}
+        title="Manage Project Members"
+        description="Manage team roles and project access."
+      >
+        <div className="space-y-4">
+          <div>
+            <Input
+              placeholder="Search members by name..."
+              value={memberSearch}
+              onChange={(event) => setMemberSearch(event.target.value)}
+            />
+
+            <select
+              value={memberRoleFilter}
+              onChange={(event) =>
+                setMemberRoleFilter(
+                  event.target.value as "ALL" | "ADMIN" | "MEMBER"
+                )
+              }
+              className="mt-3 w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm text-neutral outline-none focus:border-primary"
+            >
+              <option value="ALL">All Roles</option>
+              <option value="ADMIN">Admins</option>
+              <option value="MEMBER">Members</option>
+            </select>
+          </div>
+
+          {membersLoading ? (
+            <p className="text-sm text-muted">Loading members...</p>
+          ) : (
+            <div className="max-h-96 space-y-3 overflow-y-auto">
+              {/* Project Owner */}
+              <Member
+                initials={project.owner_name
+                  .split(" ")
+                  .map((word) => word[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
+                name={project.owner_name}
+                role="Owner"
+              />
+
+              {/* Other Members */}
+              {filteredMembers.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {memberSearch
+                    ? "No members found."
+                    : "No other members have been added yet."
+                  }
+                </p>
+              ) : (
+                filteredMembers
+                  .filter((member) => member.id !== project.owner_id)
+                  .map((member) => (
+                    <Member
+                      key={member.id}
+                      initials={member.name
+                        .split(" ")
+                        .map((word) => word[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase()}
+                      name={member.name}
+                      role={member.role === "ADMIN" ? "Admin" : "Member"}
+                      memberRole={
+                        project.owner_id === user?.id ? member.role : undefined
+                      }
+                      onRoleChange={
+                        project.owner_id === user?.id
+                          ? (newRole) =>
+                              handleUpdateMemberRole(member.id, newRole)
+                          : undefined
+                      }
+                      updatingRole={removingMemberId === member.id}
+                      onRemove={
+                        project.owner_id === user?.id
+                          ? () => handleRemoveMember(member.id)
+                          : undefined
+                      }
+                      removing={removingMemberId === member.id}
+                    />
+                  ))
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end border-t border-line pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsManageMembersOpen(false);
+                setMemberSearch("");
+                setMemberRoleFilter("ALL");
+              }}
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <CreateTaskModal
+        isOpen={showCreateTaskModal}
+        onClose={() => setShowCreateTaskModal(false)}
+        newTask={newTask}
+        setNewTask={setNewTask}
+        members={members}
+        membersLoading={membersLoading}
+        error={createTaskError}
+        creating={creatingTask}
+        onSubmit={handleCreateTask}
+      />
     </div>
   );
 };
@@ -1066,7 +1343,7 @@ const Member = ({
       {memberRole && onRoleChange && (
         <select
           value={memberRole}
-          onChange={(event) => 
+          onChange={(event) =>
             onRoleChange(event.target.value as "ADMIN" | "MEMBER")
           }
           disabled={updatingRole}
