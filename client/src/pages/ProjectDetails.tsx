@@ -73,6 +73,8 @@ const ProjectDetails = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
 
+  const [showAllTasks, setShowAllTasks] = useState(false);
+
   const refreshTasks = async () => {
     if (!projectId) return;
 
@@ -631,7 +633,7 @@ const ProjectDetails = () => {
                         </p>
                       </div>
                     ) : (
-                      tasks.slice(0, 5).map((task) => {
+                      (showAllTasks ? tasks : tasks.slice(0, 3)).map((task) => {
                         const isOverdue =
                           task.due_date &&
                           task.status !== "DONE" &&
@@ -680,14 +682,17 @@ const ProjectDetails = () => {
                     )}
                   </div>
 
-                  <div className="border-t border-line p-4">
-                    <Link
-                      to={`/projects/${project.id}/board`}
-                      className="flex items-center justify-center rounded-lg border border-line py-2.5 text-sm font-medium hover:bg-secondary/30"
-                    >
-                      View all tasks
-                    </Link>
-                  </div>
+                  {tasks.length > 5 && (
+                    <div className="border-t border-line p-4">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllTasks((prev) => !prev)}
+                        className="flex w-full items-center justify-center rounded-lg border border-line py-2.5 text-sm font-medium hover:bg-secondary/30"
+                      >
+                        {showAllTasks ? "Show less ↑" : "View all tasks ↓"}
+                      </button>
+                    </div>
+                  )}
                 </section>
 
                 {/* Activity */}
